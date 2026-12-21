@@ -36,3 +36,17 @@ export interface MonthlySummary {
   total_expense: string;
   balance: string;
 }
+
+export interface CategoryStat {
+  category_id: number;
+  name: string;
+  color: string | null;
+  total: string;
+  count: number;
+}
+
+export interface DailyTrend {
+  date: string; // YYYY-MM-DD
+  income: string;
+  expense: string;
+}

@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, Wallet } from "lucide-react";
 import { api } from "./api";
 import TransactionForm from "./components/TransactionForm";
 import TransactionList from "./components/TransactionList";
-import type { Category, MonthlySummary, Transaction, TransactionPayload } from "./types";
+import type { Category, CategoryStat, DailyTrend, MonthlySummary, Transaction, TransactionPayload } from "./types";
+import StatsCharts from "./components/StatsCharts";
 
 function getCurrentMonth(): string {
   const now = new Date();
@@ -31,6 +32,10 @@ export default function App() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"list" | "stats">("list");
+  const [categoryStats, setCategoryStats] = useState<CategoryStat[]>([]);
+  const [dailyTrend, setDailyTrend] = useState<DailyTrend[]>([]);
+
 
   // 初始化加载一次分类列表
   useEffect(() => {
@@ -42,12 +47,16 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const [sumData, listData] = await Promise.all([
+      const [sumData, listData, catStats, trendData] = await Promise.all([
         api.getSummary(targetMonth),
         api.getTransactions(targetMonth),
+        api.getStatsByCategory(targetMonth, "expense"),
+        api.getDailyTrend(targetMonth),
       ]);
       setSummary(sumData);
       setTransactions(listData);
+      setCategoryStats(catStats);
+      setDailyTrend(trendData);
     } catch (err) {
       setError(err instanceof Error ? err.message : "数据加载失败");
     } finally {
@@ -158,14 +167,47 @@ export default function App() {
         />
 
         <section>
-          <h2 className="mb-3 text-sm font-semibold text-slate-700">本月明细</h2>
-          <TransactionList
-            transactions={transactions}
-            loading={loading}
-            onEdit={setEditingTx}
-            onDelete={handleDeleteTransaction}
-          />
+          <div className="mb-3 flex items-center justify-between">
+            <div className="inline-flex rounded-xl bg-slate-200/70 p-1 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setActiveTab("list")}
+                className={`rounded-lg px-3.5 py-1.5 transition ${activeTab === "list"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
+              >
+                本月明细
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("stats")}
+                className={`rounded-lg px-3.5 py-1.5 transition ${activeTab === "stats"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
+              >
+                统计图表
+              </button>
+            </div>
+          </div>
+
+          {activeTab === "list" ? (
+            <TransactionList
+              transactions={transactions}
+              loading={loading}
+              onEdit={setEditingTx}
+              onDelete={handleDeleteTransaction}
+            />
+          ) : (
+            <StatsCharts
+              categoryStats={categoryStats}
+              dailyTrend={dailyTrend}
+              loading={loading}
+            />
+          )}
         </section>
+
       </main>
     </div>
   );

@@ -1,5 +1,7 @@
 import type {
   Category,
+  CategoryStat,
+  DailyTrend,
   MonthlySummary,
   Transaction,
   TransactionPayload,
@@ -54,4 +56,12 @@ export const api = {
 
   deleteTransaction: (id: number) =>
     request<void>(`/api/transactions/${id}`, { method: "DELETE" }),
+
+  getStatsByCategory: (month: string, type: TransactionType = "expense") =>
+    request<CategoryStat[]>(
+      `/api/stats/by-category?month=${month}&type=${type}`,
+    ),
+
+  getDailyTrend: (month: string) =>
+    request<DailyTrend[]>(`/api/stats/daily-trend?month=${month}`),
 };
