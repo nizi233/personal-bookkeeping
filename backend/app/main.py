@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.routers import categories,transactions
+from app.routers import categories, stats, transactions
 
 app = FastAPI(title="Personal Bookkeeping API")
 
@@ -21,6 +21,7 @@ app.add_middleware(
 )
 
 app.include_router(categories.router)
+app.include_router(stats.router)
 app.include_router(transactions.router)
 
 @app.get("/health")

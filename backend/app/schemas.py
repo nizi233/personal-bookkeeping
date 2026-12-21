@@ -76,3 +76,17 @@ class MonthlySummaryOut(BaseModel):
     total_income: Decimal
     total_expense: Decimal
     balance: Decimal
+
+
+class CategoryStatOut(BaseModel):
+    category_id: int
+    name: str
+    color: str | None
+    total: Decimal
+    count: int
+
+
+class DailyTrendOut(BaseModel):
+    date: date
+    income: Decimal
+    expense: Decimal
