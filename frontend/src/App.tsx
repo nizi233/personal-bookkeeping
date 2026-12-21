@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Wallet } from "lucide-react";
 import { api } from "./api";
-import type { MonthlySummary } from "./types";
+import TransactionForm from "./components/TransactionForm";
+import TransactionList from "./components/TransactionList";
+import type { Category, MonthlySummary, Transaction, TransactionPayload } from "./types";
 
 function getCurrentMonth(): string {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function shiftMonth(month: string, delta: number): string {
@@ -25,37 +25,72 @@ function formatMoney(value: string): string {
 
 export default function App() {
   const [month, setMonth] = useState<string>(getCurrentMonth);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [summary, setSummary] = useState<MonthlySummary | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // 初始化加载一次分类列表
   useEffect(() => {
-    let cancelled = false;
+    api.getCategories().then(setCategories).catch((err: Error) => setError(err.message));
+  }, []);
+
+  // 按月并行拉取汇总和明细，确保单一数据源来自 PostgreSQL
+  const loadMonthData = useCallback(async (targetMonth: string) => {
     setLoading(true);
     setError(null);
+    try {
+      const [sumData, listData] = await Promise.all([
+        api.getSummary(targetMonth),
+        api.getTransactions(targetMonth),
+      ]);
+      setSummary(sumData);
+      setTransactions(listData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "数据加载失败");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    api
-      .getSummary(month)
-      .then((data) => {
-        if (!cancelled) setSummary(data);
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+  useEffect(() => {
+    void loadMonthData(month);
+  }, [month, loadMonthData]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [month]);
+  async function handleSaveTransaction(
+    payload: TransactionPayload,
+    editingId: number | null
+  ) {
+    if (editingId !== null) {
+      await api.updateTransaction(editingId, payload);
+      setEditingTx(null);
+    } else {
+      await api.createTransaction(payload);
+    }
+    const txMonth = payload.occurred_on.slice(0, 7);
+    if (txMonth !== month) {
+      setMonth(txMonth); // 自动切到账单所在月份，避免用户以为没保存成功
+    } else {
+      await loadMonthData(month);
+    }
+  }
+
+  async function handleDeleteTransaction(tx: Transaction) {
+    try {
+      await api.deleteTransaction(tx.id);
+      if (editingTx?.id === tx.id) setEditingTx(null);
+      await loadMonthData(month);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "删除失败");
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        {/* 顶部标题与月份切换 */}
-        <header className="mb-6 flex items-center justify-between">
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+        <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
               <Wallet className="h-5 w-5" />
@@ -87,12 +122,11 @@ export default function App() {
         </header>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            数据加载失败：{error}
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
           </div>
         )}
 
-        {/* 月度汇总三卡片 */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <p className="text-xs font-medium text-slate-500">本月支出</p>
@@ -114,6 +148,23 @@ export default function App() {
               {loading ? "—" : `¥${formatMoney(summary?.balance ?? "0")}`}
             </p>
           </div>
+        </section>
+
+        <TransactionForm
+          categories={categories}
+          editingTx={editingTx}
+          onSubmit={handleSaveTransaction}
+          onCancelEdit={() => setEditingTx(null)}
+        />
+
+        <section>
+          <h2 className="mb-3 text-sm font-semibold text-slate-700">本月明细</h2>
+          <TransactionList
+            transactions={transactions}
+            loading={loading}
+            onEdit={setEditingTx}
+            onDelete={handleDeleteTransaction}
+          />
         </section>
       </main>
     </div>
